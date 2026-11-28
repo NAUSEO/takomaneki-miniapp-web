@@ -144,12 +144,22 @@ function orderCard(o) {
   if (o.delay_until) lines.push(`Отложено до: ${fmtDate(o.delay_until)}`);
   if (o.delay_reason) lines.push(`Причина: ${esc(o.delay_reason)}`);
   if (o.event_name) lines.push(`Мероприятие: ${esc(o.event_name)}${o.event_date ? ", " + fmtDate(o.event_date) : ""}\nЭтап: ${esc(o.event_state)}`);
-  const parts = o.merged ? `<div class="parts">${o.parts.map((p) => `<div class="card">${p.photo ? `<img class="ph" loading="lazy" src="${U(p.photo)}" alt="">` : `<div class="ph empty">${ICON.orders}</div>`}<div><div class="t">${esc(p.number)}</div><div class="m">${esc(p.title)}</div></div></div>`).join("")}</div>` : "";
+  PARTS[o.id != null ? o.id : o.number] = o;
+  const n = o.merged ? o.parts.length : 0;
+  const thumbs = o.merged ? `<div class="thumbs">${o.parts.slice(0, 4).map((p) => (p.photo ? `<img class="ph" loading="lazy" src="${U(p.photo)}" alt="">` : `<div class="ph empty">${ICON.orders}</div>`)).join("")}${n > 4 ? `<span class="more">+${n - 4}</span>` : ""}</div>` : "";
   return `<div class="card win" onclick="const d=this.querySelector('.detail');d.hidden=!d.hidden"><div class="bar"><span>${esc(o.number)}</span><span class="x"></span></div><div class="body">${o.merged ? `<div class="ph empty">${ICON.basket}</div>` : ph}
-    <div style="flex:1"><div class="t">${esc(o.title)}</div>
+    <div style="flex:1"><div class="t">${o.merged ? "Сборный заказ · " + n + " " + plural(n, "позиция", "позиции", "позиций") : esc(o.title)}</div>
     <div>${chip(o.status)}</div>
-    ${o.merged ? `<div class="cap">Нажмите, чтобы увидеть позиции (${o.parts.length})</div>` : ""}
-    <div class="detail" hidden>${lines.join("\n")}${parts}</div></div></div></div>`;
+    ${thumbs}${o.merged ? `<button class="btn" type="button" onclick="event.stopPropagation();openParts('${o.id != null ? o.id : o.number}')">Состав заказа (${n})</button>` : ""}
+    <div class="detail" hidden>${lines.join("\n")}</div></div></div></div>`;
+}
+const PARTS = {};
+const plural = (n, a, b, c) => { const m = n % 100, d = n % 10; return m > 10 && m < 15 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; };
+// шторка «Состав заказа»: все позиции сборного заказа с фото и полными названиями
+function openParts(id) {
+  const o = PARTS[id]; if (!o) return;
+  const el = sheet(`<h3>Состав ${esc(o.number)} · ${o.parts.length}</h3><div class="parts">${o.parts.map((p) => `<div class="card">${p.photo ? `<img class="ph" loading="lazy" src="${U(p.photo)}" alt="">` : `<div class="ph empty">${ICON.orders}</div>`}<div><div class="t">${esc(p.number)}</div><div class="m">${esc(p.title)}</div></div></div>`).join("")}</div><div class="duo"><button class="btn" id="partsno">Закрыть</button></div>`);
+  $("partsno").onclick = () => el.remove();
 }
 
 const today = () => new Date().toISOString().slice(0, 10);

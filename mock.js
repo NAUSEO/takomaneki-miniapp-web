@@ -29,7 +29,8 @@
     order(5, "onhand", "На руках у админа", "📦", "Набор значков", { delivery_deadline: day(20) }),
     order(6, "preorder", "Предзаказ", "📅", "Лимитированный бокс", { preorder_date: day(40) }),
     order(7, "other", "Мероприятие", "🎪", "Билет на фестиваль", { event_name: "Фестиваль", event_date: day(30), event_state: "Ждём" }),
-    order(8, "onhand", "На руках у админа", "📦", "Плюшевая игрушка", { delivery_deadline: day(3) })
+    order(8, "onhand", "На руках у админа", "📦", "Плюшевая игрушка", { delivery_deadline: day(3) }),
+    order(9, "onhand", "На руках у админа", "📦", "Карты банни Иван и Хена + МиСу карты лавли алнст + Мизи лавли карты+значок+акрилка + Разные", { merged: true, delivery_deadline: day(14), parts: [1,2,3,4,5,6,7].map(function (i) { return { number: "№" + (200 + i), title: ["Карты банни Иван и Хена", "МиСу карты лавли алнст", "Мизи лавли карты + значок + акрилка", "Разные мелочи из набора", "Стенд-печать Эшвейл", "Плюш Эвер Potepotte", "Бонусы ХСР: карточки"][i - 1], photo: i % 3 === 0 ? null : P[i % 4] }; }) })
   ];
   var LBL = { china: "В Китае", transit: "В пути в РФ", onhand: "На руках админа", preorder: "Предзаказ", other: "Другое" };
   var groups = Object.keys(LBL).map(function (k) { return { key: k, label: LBL[k], count: orders.filter(function (o) { return o.group === k; }).length }; })
@@ -71,8 +72,9 @@
   };
   // ---- админ-раздел (сценарий &scenario=admin): выдуманные ответы веб-панели ----
   var A = { main: "13.2", ch: "15.5", blocks: [{ id: 1, from: day(20), to: day(34), reason: "Новогодние праздники" }] };
-  var AORD = [{ id: 11, number: "№1011", title: "Фигурка коллекционная", status: "Оформлен", client: "Анна", username: "anna", has_photo: false },
-              { id: 12, number: "№1012", title: "Плюшевая игрушка", status: "На руках у админа", client: "Игорь", username: "igor", has_photo: true }];
+  var AORD = [{ id: 11, number: "№1011", title: "Фигурка коллекционная", status: "Оформлен", client: "Анна", uid: 5, username: "anna", has_photo: false },
+              { id: 12, number: "№1012", title: "Плюшевая игрушка", status: "На руках у админа", client: "Игорь", uid: 6, username: "igor", has_photo: true },
+              { id: 13, number: "№1013", title: "Акриловый стенд", status: "Оформлен", client: "Игорь", uid: 6, username: "igor", has_photo: false }];
   var STATUSES = ["Предзаказ", "Мероприятие", "Оформлен", "Выкуплен", "В пути на кит.склад", "На кит.складе", "Отправлен в РФ", "Получен в РФ", "На руках у админа", "Оформлена доставка по РФ", "Отправлена по РФ", "Отложено", "Просрок хранения"];
   function adminMock(path, body) {
     var p = path.split("?")[0], m;
@@ -85,7 +87,7 @@
       var clean = price * Number(A.main), total = Math.ceil(body.channel_id ? price * Number(A.ch) : clean * 1.1);
       return { total: total, clean: Math.round(clean * 100) / 100, commission: Math.round((total - clean) * 100) / 100 };
     }
-    if (p === "/ma/orders") return { orders: AORD, more: false };
+    if (p === "/ma/orders") { var f = new URLSearchParams(path.split("?")[1] || ""); var list = AORD.filter(function (x) { return (!f.get("status") || x.status === f.get("status")) && (!f.get("user_id") || String(x.uid) === f.get("user_id")) && (!f.get("no_photo") || !x.has_photo) && (!f.get("q") || (x.number + x.title + x.client).toLowerCase().indexOf(f.get("q").toLowerCase()) >= 0); }); return { orders: list, more: false, total: list.length }; }
     if ((m = p.match(/^\/ma\/order\/(\d+)\/status$/))) { return { ok: true, old: "Оформлен", status: body.status }; }
     if ((m = p.match(/^\/ma\/order\/(\d+)\/photo$/))) return { ok: true };
     if ((m = p.match(/^\/ma\/order\/(\d+)$/))) { var o = AORD.filter(function (x) { return x.id == m[1]; })[0]; return Object.assign({ items: "", comment: "", source: "Taobao", deadline: o.status === "На руках у админа" ? day(12) : null }, o); }

@@ -81,15 +81,24 @@
   /* ---------- Заказы ---------- */
   function tabOrders() {
     $("atab").innerHTML = `<div class="tabs"><input id="oq" placeholder="Номер, название, имя или @ник" style="flex:1;margin:0"><button class="btn primary" id="os">Найти</button></div>
-      <button class="btn" id="onew" style="margin-bottom:14px">＋ Новый заказ</button><div id="olist"></div>`;
+      <select id="ou"><option value="">Все клиенты</option></select>
+      <select id="ost"><option value="">Все статусы</option>${ADM.meta.statuses.map((x) => `<option>${esc(x)}</option>`).join("")}</select>
+      <label class="chk"><input type="checkbox" id="onp"> Только без фото</label>
+      <button class="btn" id="onew" style="margin:8px 0 14px">＋ Новый заказ</button><div class="muted" id="ocnt"></div><div id="olist"></div>`;
+    const label = (u) => (u.name + (u.username ? " @" + u.username : "") + (u.nick && u.nick !== u.name ? " · " + u.nick : ""));
     const run = async () => {
       $("olist").innerHTML = `<div class="spin small"></div>`;
-      try { const d = await aapi("/ma/orders?q=" + encodeURIComponent($("oq").value.trim()));
-        $("olist").innerHTML = d.orders.length ? d.orders.map((o) => `<button class="row" data-o="${o.id}"><span class="l"><span class="num">${esc(o.number)}</span> ${esc(o.title)}<span class="cap">${esc(o.client)}</span></span>${chip(o.status)}</button>`).join("") + (d.more ? `<p class="muted">Показаны первые ${d.orders.length}. Уточните поиск.</p>` : "") : `<p class="muted">Ничего не найдено</p>`;
+      const qs = new URLSearchParams({ q: $("oq").value.trim(), status: $("ost").value, user_id: $("ou").value, no_photo: $("onp").checked ? "1" : "" });
+      try { const d = await aapi("/ma/orders?" + qs.toString());
+        $("ocnt").textContent = "Найдено: " + d.orders.length;
+        $("olist").innerHTML = d.orders.length ? d.orders.map((o) => `<button class="row" data-o="${o.id}"><span class="l"><span class="num">${esc(o.number)}</span> ${esc(o.title)}${o.has_photo ? "" : ` <span class="badge s-stone">нет фото</span>`}<span class="cap">${esc(o.client)}</span></span>${chip(o.status)}</button>`).join("") : `<p class="muted">Ничего не найдено</p>`;
         document.querySelectorAll("#olist [data-o]").forEach((b) => (b.onclick = () => orderSheet(b.dataset.o, run)));
-      } catch (e) { $("olist").innerHTML = `<p class="muted">${esc(errText(e))}</p>`; }
+      } catch (e) { $("ocnt").textContent = ""; $("olist").innerHTML = `<p class="muted">${esc(errText(e))}</p>`; }
     };
-    $("os").onclick = run; $("oq").onkeydown = (e) => { if (e.key === "Enter") run(); }; $("onew").onclick = () => newOrderSheet(run); run();
+    aapi("/ma/users?all=1").then((r) => { const keep = $("ou").value; $("ou").innerHTML = `<option value="">Все клиенты</option>` + r.users.map((u) => `<option value="${u.id}">${esc(label(u))}</option>`).join(""); $("ou").value = keep; }).catch(() => {});
+    $("os").onclick = run; $("oq").onkeydown = (e) => { if (e.key === "Enter") run(); };
+    $("ou").onchange = run; $("ost").onchange = run; $("onp").onchange = run;
+    $("onew").onclick = () => newOrderSheet(run); run();
   }
 
   const statusOptions = (cur) => ADM.meta.statuses.map((s) => `<option ${s === cur ? "selected" : ""}>${esc(s)}</option>`).join("");
