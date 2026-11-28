@@ -110,14 +110,17 @@
       <div id="ph" class="aph">${o.has_photo ? `<div class="spin small"></div>` : `<div class="muted">Фото нет</div>`}</div>
       ${o.parts && o.parts.length ? `<label class="muted">Состав (${o.parts.length}) — фото у каждой позиции</label><div id="oparts">${o.parts.map((p) => `<div class="row sub"><span class="l"><span class="num">${esc(p.number)}</span> ${esc(p.title)}${p.has_photo ? "" : ` <span class="badge s-stone">нет фото</span>`}</span><label class="btn pbtn">${p.has_photo ? "Заменить" : "Загрузить"}<input type="file" accept="image/*" hidden data-part="${p.id}"></label></div>`).join("")}</div>` : ""}
       <label class="muted">Статус</label><select id="os_st">${statusOptions(o.status)}</select>
-      <div class="tabs"><button class="btn primary" id="os_save">Сменить статус</button></div>
+      <div id="os_pdw"><label class="muted">Дата предзаказа</label><input type="date" id="os_pd" value="${esc(o.preorder_date || "")}"></div>
+      <div class="tabs"><button class="btn primary" id="os_save">Сохранить</button></div>
       <label class="muted">Фото (заменить или добавить)</label><input type="file" id="os_ph" accept="image/*">
       <div class="tabs"><button class="btn" id="os_phb">Загрузить фото</button><button class="btn" id="os_x">Закрыть</button></div>`);
     if (o.has_photo) aapi("/ma/order/" + id + "/photo", { blob: true }).then((b) => { if (b) $("ph").innerHTML = `<img src="${URL.createObjectURL(b)}" alt="">`; });
     $("os_x").onclick = () => el.remove();
+    const pdVis = () => { $("os_pdw").style.display = ($("os_st").value === "Предзаказ" || o.preorder_date) ? "" : "none"; };
+    $("os_st").onchange = pdVis; pdVis();
     el.querySelectorAll("[data-part]").forEach((inp) => (inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const fd = new FormData();
       try { fd.append("photo", await squeeze(f), "photo.jpg"); await aapi("/ma/order/" + id + "/part/" + inp.dataset.part + "/photo", { method: "POST", body: fd }); toast("Фото позиции сохранено"); el.remove(); orderSheet(id, refresh); refresh(); } catch (e) { toast(errText(e)); } }));
-    $("os_save").onclick = async () => { try { const r = await aapi("/ma/order/" + id + "/status", { method: "POST", json: { status: $("os_st").value } }); toast("Статус изменён" + (r.old !== r.status ? "; клиент уведомлён по настройкам" : "")); el.remove(); refresh(); } catch (e) { toast(errText(e)); } };
+    $("os_save").onclick = async () => { try { const r = await aapi("/ma/order/" + id + "/status", { method: "POST", json: { status: $("os_st").value, preorder_date: $("os_pdw").style.display === "none" ? (o.preorder_date || "") : $("os_pd").value } }); toast(r.old !== r.status ? "Статус изменён; клиент уведомлён по настройкам" : "Сохранено"); el.remove(); refresh(); } catch (e) { toast(errText(e)); } };
     $("os_phb").onclick = async () => { const f = $("os_ph").files[0]; if (!f) return toast("Выберите фото"); const fd = new FormData();
       try { fd.append("photo", await squeeze(f), "photo.jpg"); await aapi("/ma/order/" + id + "/photo", { method: "POST", body: fd }); toast("Фото сохранено"); el.remove(); refresh(); } catch (e) { toast(errText(e)); } };
   }
@@ -129,10 +132,12 @@
       <label class="muted">Название</label><input id="nt" placeholder="Что заказали">
       <label class="muted">Источник</label><select id="ns">${ADM.meta.sources.map((s) => `<option>${esc(s)}</option>`).join("")}</select>
       <label class="muted">Статус</label><select id="nst">${statusOptions("Оформлен")}</select>
+      <div id="npdw" style="display:none"><label class="muted">Дата предзаказа</label><input type="date" id="npd"></div>
       <label class="muted">Описание / комментарий</label><input id="nc" placeholder="Необязательно">
       <label class="muted">Фото</label><input type="file" id="np" accept="image/*">
       <div class="tabs"><button class="btn primary" id="nsave">Создать</button><button class="btn" id="nx">Отмена</button></div>`);
     $("nx").onclick = () => el.remove();
+    $("nst").onchange = () => { $("npdw").style.display = $("nst").value === "Предзаказ" ? "" : "none"; };
     let all = [];
     const label = (u) => (u.name + (u.username ? " @" + u.username : "") + (u.nick && u.nick !== u.name ? " · " + u.nick : ""));
     const fill = (q) => {
@@ -147,6 +152,7 @@
     $("nsave").onclick = async () => {
       if (!userId) return toast("Выберите клиента из списка");
       const fd = new FormData(); fd.append("user_id", userId); fd.append("title", $("nt").value); fd.append("source", $("ns").value); fd.append("status", $("nst").value); fd.append("comment", $("nc").value);
+      if ($("nst").value === "Предзаказ") fd.append("preorder_date", $("npd").value);
       $("nsave").disabled = true;
       try { if ($("np").files[0]) fd.append("photo", await squeeze($("np").files[0]), "photo.jpg"); const r = await aapi("/ma/orders/new", { method: "POST", body: fd }); toast("Создан заказ " + r.number); el.remove(); refresh(); } catch (e) { toast(errText(e)); $("nsave").disabled = false; }
     };
