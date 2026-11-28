@@ -38,7 +38,7 @@
 
   var onhand = orders.filter(function (o) { return o.group === "onhand"; });
   var deliv = {
-    items: onhand.map(function (o) { return { number: o.number, title: o.title, photo: o.photo, ready_date: day(-2), storage_until: o.delivery_deadline, status: "Ожидает действия" }; }),
+    items: onhand.map(function (o) { return { number: o.number, title: o.title, photo: o.photo, ready_date: day(-2), storage_until: o.delivery_deadline, status: "Ожидает действия", parts: o.parts }; }),
     waiting: onhand.length, can_request: true, can_defer: true, defer_used: false, packed_block: false,
     carriers: ["СДЭК", "Яндекс", "Самовывоз, Москва", "Другое"], pickup: "Самовывоз, Москва", pickup_address: "Москва, ул. Примерная, 1\nпн–пт 12:00–20:00", pack_notice: false, added_notice: false
   };
@@ -46,7 +46,7 @@
   if (sc === "empty") { deliv.items = []; deliv.waiting = 0; }
 
   var pays = sc === "empty" ? [] : [
-    { id: 1, reason: "Оплата позиций", status: "Ожидает оплаты", deadline: day(4), total: 5400, paid: 0, left: 5400, positions: "№1001 Фигурка, №1003 Альбом", can_defer: true },
+    { id: 1, reason: "Оплата позиций", status: "Ожидает оплаты", deadline: day(4), total: 5400, paid: 0, left: 5400, positions: "№1001 Фигурка, №1003 Альбом, №1009 Карты банни Иван и Хена, №1010 МиСу карты лавли алнст, №1011 Мизи лавли карты + значок + акрилка", can_defer: true },
     { id: 2, reason: "Доставка №7", status: "Просрочен", deadline: day(-2), total: 900, paid: 0, left: 900, positions: "", can_defer: false },
     { id: 3, reason: "Доп. платёж", status: "Частично оплачен", deadline: day(10), total: 1500, paid: 500, left: 1000, positions: "", can_defer: true }
   ];

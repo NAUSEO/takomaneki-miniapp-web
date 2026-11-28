@@ -144,14 +144,22 @@ function orderCard(o) {
   if (o.delay_until) lines.push(`Отложено до: ${fmtDate(o.delay_until)}`);
   if (o.delay_reason) lines.push(`Причина: ${esc(o.delay_reason)}`);
   if (o.event_name) lines.push(`Мероприятие: ${esc(o.event_name)}${o.event_date ? ", " + fmtDate(o.event_date) : ""}\nЭтап: ${esc(o.event_state)}`);
-  PARTS[o.id != null ? o.id : o.number] = o;
-  const n = o.merged ? o.parts.length : 0;
-  const thumbs = o.merged ? `<div class="thumbs">${o.parts.slice(0, 4).map((p) => (p.photo ? `<img class="ph" loading="lazy" src="${U(p.photo)}" alt="">` : `<div class="ph empty">${ICON.orders}</div>`)).join("")}${n > 4 ? `<span class="more">+${n - 4}</span>` : ""}</div>` : "";
+  const cp = o.merged ? compactParts("o" + (o.id != null ? o.id : o.number), o.number, o.parts) : null;
   return `<div class="card win" onclick="const d=this.querySelector('.detail');d.hidden=!d.hidden"><div class="bar"><span>${esc(o.number)}</span><span class="x"></span></div><div class="body">${o.merged ? `<div class="ph empty">${ICON.basket}</div>` : ph}
-    <div style="flex:1"><div class="t">${o.merged ? "Сборный заказ · " + n + " " + plural(n, "позиция", "позиции", "позиций") : esc(o.title)}</div>
+    <div style="flex:1"><div class="t">${o.merged ? cp.title : esc(o.title)}</div>
     <div>${chip(o.status)}</div>
-    ${thumbs}${o.merged ? `<button class="btn" type="button" onclick="event.stopPropagation();openParts('${o.id != null ? o.id : o.number}')">Состав заказа (${n})</button>` : ""}
+    ${o.merged ? cp.thumbs + cp.btn : ""}
     <div class="detail" hidden>${lines.join("\n")}</div></div></div></div>`;
+}
+// сборный заказ: короткий заголовок, ряд миниатюр и кнопка «Состав» (шторка со всеми позициями) — одинаково везде
+function compactParts(key, number, parts) {
+  PARTS[key] = { number, parts };
+  const n = parts.length;
+  return {
+    title: "Сборный заказ · " + n + " " + plural(n, "позиция", "позиции", "позиций"),
+    thumbs: `<div class="thumbs">${parts.slice(0, 4).map((p) => (p.photo ? `<img class="ph" loading="lazy" src="${U(p.photo)}" alt="">` : `<div class="ph empty">${ICON.orders}</div>`)).join("")}${n > 4 ? `<span class="more">+${n - 4}</span>` : ""}</div>`,
+    btn: `<button class="btn" type="button" onclick="event.stopPropagation();openParts('${key}')">Состав заказа (${n})</button>`,
+  };
 }
 const PARTS = {};
 const plural = (n, a, b, c) => { const m = n % 100, d = n % 10; return m > 10 && m < 15 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; };
@@ -298,6 +306,8 @@ function viewRate() {
 }
 
 /* ---------- профиль ---------- */
+const PROFILE_UI = { spend: false, detail: false, rows: null, at: 0 };
+const XB = ' role="button" tabindex="0" aria-label="Закрыть"';
 function viewProfile() {
   load("/api/profile", "profile", (d) => {
     const s = d.stats, sp = d.spending;
@@ -307,8 +317,8 @@ function viewProfile() {
       ${s.china ? `<div><span>В Китае</span><b>${s.china}</b></div>` : ""}${s.in_transit_rf ? `<div><span>В пути в РФ</span><b>${s.in_transit_rf}</b></div>` : ""}${s.on_hand_admin ? `<div><span>На руках админа</span><b>${s.on_hand_admin}</b></div>` : ""}</div></div>
       ${sp.deposit_amount ? `<div class="card win"><div class="bar"><span>Депозит</span><span class="x"></span></div><div class="body col"><div class="big">${rub(sp.deposit_amount)}</div>${sp.deposit_comment ? `<div class="m">${esc(sp.deposit_comment)}</div>` : ""}</div></div>` : ""}
       <div class="tabs throw"><button class="btn" id="spoiler">Спойлер: траты</button><button class="btn" id="thbtn" aria-haspopup="true" aria-expanded="false">Тема</button>
-      <div class="pop thpop" hidden><div class="card win"><div class="bar"><span>Тема</span><span class="x"></span></div><div class="body col">${[["light", "Светлая", ""], ["dark", "Тёмная", ""]].map((t) => `<button class="thopt" data-th="${t[0]}"><span class="balls b-${t[0]}"><i></i><i></i><i></i></span><span>${t[1]}${t[2] ? `<small>${t[2]}</small>` : ""}</span></button>`).join("")}</div></div></div></div>
-      <div id="spend" hidden><div class="card win"><div class="bar"><span>Траты</span><span class="x"></span></div><div class="kv"><div class="tot"><span>Общая сумма</span><b>${rub(sp.total_sum)}</b></div><div><span>Позиции</span><b>${rub(sp.positions_sum)}</b></div>
+      <div class="pop thpop" hidden><div class="card win"><div class="bar"><span>Тема</span><span class="x" id="thx"${XB}></span></div><div class="body col">${[["light", "Светлая", ""], ["dark", "Тёмная", ""]].map((t) => `<button class="thopt" data-th="${t[0]}"><span class="balls b-${t[0]}"><i></i><i></i><i></i></span><span>${t[1]}${t[2] ? `<small>${t[2]}</small>` : ""}</span></button>`).join("")}</div></div></div></div>
+      <div id="spend" ${PROFILE_UI.spend ? "" : "hidden"}><div class="card win"><div class="bar"><span>Траты</span><span class="x" id="spx"${XB}></span></div><div class="kv"><div class="tot"><span>Общая сумма</span><b>${rub(sp.total_sum)}</b></div><div><span>Позиции</span><b>${rub(sp.positions_sum)}</b></div>
       <div><span>Доставки</span><b>${rub(sp.delivery_sum)}</b></div><div><span>Дополнительное</span><b>${rub(sp.extra_sum)}</b></div></div>
       ${sp.since ? `<div class="cap pad">Учёт ведётся с ${fmtDate(sp.since)}</div>` : ""}</div><div class="tabs"><button class="btn" id="detail">Детализация</button></div><div id="detailbox"></div></div>`;
     // «Тема»: облачко с вариантами (шарики цветов + название), выбор хранится на телефоне (c:theme)
@@ -321,11 +331,29 @@ function viewProfile() {
     tp.onclick = (e) => e.stopPropagation();
     document.querySelectorAll("[data-th]").forEach((b) => (b.onclick = () => { document.documentElement.dataset.theme = b.dataset.th; cacheSet("theme", b.dataset.th); mark(); setTimeout(shut, 250); }));
     if (!viewProfile.doc) { viewProfile.doc = true; document.addEventListener("click", () => { const p = document.querySelector(".thpop"); if (p && !p.hidden) { p.hidden = true; const b = $("thbtn"); if (b) b.setAttribute("aria-expanded", "false"); } }); }
-    $("spoiler").onclick = () => ($("spend").hidden = !$("spend").hidden);
-    $("detail").onclick = async () => {
-      const r = await api("/api/profile/detail");
-      $("detailbox").innerHTML = r.rows.length ? r.rows.map((x) => `<div class="row"><span class="l"><span class="num">${esc(x.number)}</span> ${esc(x.title)}</span><b class="amt">${rub(x.paid)}</b></div>`).join("") : `<p class="muted">Пока нет оплаченных позиций.</p>`;
+    const setSpend = (on) => { PROFILE_UI.spend = on; $("spend").hidden = !on; $("spoiler").setAttribute("aria-expanded", on ? "true" : "false"); };
+    const drawDetail = () => {
+      const box = $("detailbox"), btn = $("detail");
+      btn.setAttribute("aria-expanded", PROFILE_UI.detail ? "true" : "false");
+      if (!PROFILE_UI.detail || !PROFILE_UI.rows) { box.innerHTML = ""; return; }
+      const rows = PROFILE_UI.rows;
+      box.innerHTML = `<div class="card win"><div class="bar"><span>Детализация</span><span class="x" id="dtx"${XB}></span></div><div class="body col">${rows.length ? rows.map((x) => `<div class="row"><span class="l"><span class="num">${esc(x.number)}</span> ${esc(x.title)}</span><b class="amt">${rub(x.paid)}</b></div>`).join("") : `<p class="muted">Пока нет оплаченных позиций.</p>`}</div></div>`;
+      $("dtx").onclick = () => setDetail(false);
     };
+    const setDetail = async (on) => {
+      PROFILE_UI.detail = on;
+      if (on && (!PROFILE_UI.rows || Date.now() - PROFILE_UI.at > 60000)) {
+        $("detailbox").innerHTML = `<div class="spin small"></div>`;
+        try { PROFILE_UI.rows = (await api("/api/profile/detail")).rows; PROFILE_UI.at = Date.now(); }
+        catch (e) { PROFILE_UI.detail = false; $("detailbox").innerHTML = ""; toast("Не получилось загрузить детализацию, попробуйте ещё раз"); }
+      }
+      drawDetail();
+    };
+    $("spoiler").onclick = () => setSpend(!PROFILE_UI.spend);
+    $("spx").onclick = () => setSpend(false);
+    $("thx").onclick = (e) => { e.stopPropagation(); shut(); };
+    $("detail").onclick = () => setDetail(!PROFILE_UI.detail);
+    setSpend(PROFILE_UI.spend); drawDetail();
   });
 }
 
@@ -339,12 +367,13 @@ function viewPayments() {
     const draw = () => {
       const total = d.payments.filter((p) => sel.has(p.id)).reduce((a, p) => a + Number(p.left), 0);
       $("screen").innerHTML = d.payments.map((p) => `<${d.can_pay ? "button" : "div"} class="row pay ${sel.has(p.id) ? "sel" : ""}" data-id="${p.id}"><div class="l"><div class="t">${d.can_pay ? `<span class="chk-m">${sel.has(p.id) ? "✓" : ""}</span>` : ""}${esc(p.reason)}</div>
-        ${p.positions ? `<div class="m">${esc(p.positions)}</div>` : ""}
+        ${p.positions ? `<div class="m pos">${esc(p.positions)}</div>${p.positions.length > 70 ? `<span class="postog" role="button" tabindex="0" data-pos>Показать все</span>` : ""}` : ""}
         <div class="m"><span class="badge ${({"Просрочен":"s-lime","Ожидает оплаты":"s-olive"})[p.status] || "s-stone"}"><span>${esc(p.status)}</span></span>${p.deadline ? ` <span class="due">до ${fmtDate(p.deadline)}</span>` : ""}</div></div><b class="amt">${rub(p.left)}</b></${d.can_pay ? "button" : "div"}>`).join("") + waiting +
         (d.can_pay ? `<div class="paybar"><div class="muted">${sel.size ? `Выбрано: ${sel.size}, к оплате ${rub(total)}` : "Нажмите на платёж, чтобы выбрать"}</div>
           <div class="duo"><button class="btn primary" id="payfull" ${sel.size ? "" : "disabled"}>Оплатить</button><button class="btn" id="paypart" ${sel.size ? "" : "disabled"}>Оплатить часть</button></div>
           <div class="duo"><button class="btn" id="paydef" ${sel.size ? "" : "disabled"}>Отсрочка</button>${d.payments.length > 1 ? `<button class="btn" id="payall">${sel.size === d.payments.length ? "Снять выбор" : "Выбрать все"}</button>` : ""}</div></div>`
           : (d.channel ? `<p class="muted">Для оплаты свяжитесь с администратором в личных сообщениях канала.</p>` : ""));
+      document.querySelectorAll("[data-pos]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const t = b.previousElementSibling; t.classList.toggle("open"); b.textContent = t.classList.contains("open") ? "Свернуть" : "Показать все"; }));
       if (!d.can_pay) return;
       document.querySelectorAll(".row.pay").forEach((b) => (b.onclick = () => { const id = Number(b.dataset.id); sel.has(id) ? sel.delete(id) : sel.add(id); draw(); }));
       const chosen = () => d.payments.filter((p) => sel.has(p.id));
@@ -415,12 +444,12 @@ function delivCard(i) {
   const lines = [];
   if (i.ready_date) lines.push(`Готов к доставке с ${fmtDate(i.ready_date)}`);
   if (i.storage_until) lines.push(`Хранение до ${fmtDate(i.storage_until)}`);
-  const parts = i.parts ? `<div class="parts">${i.parts.map((p) => `<div class="card">${p.photo ? `<img class="ph" loading="lazy" src="${U(p.photo)}" alt="">` : `<div class="ph empty">${ICON.orders}</div>`}<div><div class="t">${esc(p.number)}</div><div class="m">${esc(p.title)}</div></div></div>`).join("")}</div>` : "";
+  const cp = i.parts ? compactParts("d" + i.number, i.number, i.parts) : null;
   return `<div class="card win"><div class="bar"><span>${esc(i.number)}</span><span class="x"></span></div><div class="body">${i.parts ? `<div class="ph empty">${ICON.basket}</div>` : ph}<div style="flex:1">
-    <div class="t">${esc(i.title)}</div>
+    <div class="t">${cp ? cp.title : esc(i.title)}</div>
     ${lines.map((l) => `<div class="m">${esc(l)}</div>`).join("")}
     <div>${chip(i.status)}</div>
-    ${i.note ? `<div class="m">${esc(i.note)}</div>` : ""}${i.tag ? `<div class="cap">${esc(i.tag)}</div>` : ""}${parts}</div></div></div>`;
+    ${i.note ? `<div class="m">${esc(i.note)}</div>` : ""}${i.tag ? `<div class="cap">${esc(i.tag)}</div>` : ""}${cp ? cp.thumbs + cp.btn : ""}</div></div></div>`;
 }
 function viewDelivery() {
   load("/api/delivery", "delivery", (d, fresh) => {
