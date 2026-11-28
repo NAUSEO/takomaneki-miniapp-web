@@ -91,7 +91,7 @@
       const qs = new URLSearchParams({ q: $("oq").value.trim(), status: $("ost").value, user_id: $("ou").value, no_photo: $("onp").checked ? "1" : "" });
       try { const d = await aapi("/ma/orders?" + qs.toString());
         $("ocnt").textContent = "Найдено: " + d.orders.length;
-        $("olist").innerHTML = d.orders.length ? d.orders.map((o) => `<button class="row" data-o="${o.id}"><span class="l"><span class="num">${esc(o.number)}</span> ${esc(o.title)}${o.has_photo ? "" : ` <span class="badge s-stone">нет фото</span>`}<span class="cap">${esc(o.client)}</span></span>${chip(o.status)}</button>`).join("") : `<p class="muted">Ничего не найдено</p>`;
+        $("olist").innerHTML = d.orders.length ? d.orders.map((o) => `<button class="row" data-o="${o.id}"><span class="l"><span class="num">${esc(o.number)}</span> ${esc(o.title)}${o.parts_total ? (o.parts_nophoto ? ` <span class="badge s-stone">нет фото: ${o.parts_nophoto} из ${o.parts_total}</span>` : "") : (o.has_photo ? "" : ` <span class="badge s-stone">нет фото</span>`)}<span class="cap">${esc(o.client)}</span></span>${chip(o.status)}</button>`).join("") : `<p class="muted">Ничего не найдено</p>`;
         document.querySelectorAll("#olist [data-o]").forEach((b) => (b.onclick = () => orderSheet(b.dataset.o, run)));
       } catch (e) { $("ocnt").textContent = ""; $("olist").innerHTML = `<p class="muted">${esc(errText(e))}</p>`; }
     };
@@ -108,12 +108,15 @@
     const el = sheet(`<h3>${esc(o.number)}</h3><div class="muted">${esc(o.client)}${o.username ? " · @" + esc(o.username) : ""}</div>
       <div class="big" style="font-size:18px;margin:6px 0">${esc(o.title)}</div>${o.deadline ? `<div class="muted">Хранение до ${esc(fmtDate(o.deadline))}</div>` : ""}
       <div id="ph" class="aph">${o.has_photo ? `<div class="spin small"></div>` : `<div class="muted">Фото нет</div>`}</div>
+      ${o.parts && o.parts.length ? `<label class="muted">Состав (${o.parts.length}) — фото у каждой позиции</label><div id="oparts">${o.parts.map((p) => `<div class="row sub"><span class="l"><span class="num">${esc(p.number)}</span> ${esc(p.title)}${p.has_photo ? "" : ` <span class="badge s-stone">нет фото</span>`}</span><label class="btn pbtn">${p.has_photo ? "Заменить" : "Загрузить"}<input type="file" accept="image/*" hidden data-part="${p.id}"></label></div>`).join("")}</div>` : ""}
       <label class="muted">Статус</label><select id="os_st">${statusOptions(o.status)}</select>
       <div class="tabs"><button class="btn primary" id="os_save">Сменить статус</button></div>
       <label class="muted">Фото (заменить или добавить)</label><input type="file" id="os_ph" accept="image/*">
       <div class="tabs"><button class="btn" id="os_phb">Загрузить фото</button><button class="btn" id="os_x">Закрыть</button></div>`);
     if (o.has_photo) aapi("/ma/order/" + id + "/photo", { blob: true }).then((b) => { if (b) $("ph").innerHTML = `<img src="${URL.createObjectURL(b)}" alt="">`; });
     $("os_x").onclick = () => el.remove();
+    el.querySelectorAll("[data-part]").forEach((inp) => (inp.onchange = async () => { const f = inp.files[0]; if (!f) return; const fd = new FormData();
+      try { fd.append("photo", await squeeze(f), "photo.jpg"); await aapi("/ma/order/" + id + "/part/" + inp.dataset.part + "/photo", { method: "POST", body: fd }); toast("Фото позиции сохранено"); el.remove(); orderSheet(id, refresh); refresh(); } catch (e) { toast(errText(e)); } }));
     $("os_save").onclick = async () => { try { const r = await aapi("/ma/order/" + id + "/status", { method: "POST", json: { status: $("os_st").value } }); toast("Статус изменён" + (r.old !== r.status ? "; клиент уведомлён по настройкам" : "")); el.remove(); refresh(); } catch (e) { toast(errText(e)); } };
     $("os_phb").onclick = async () => { const f = $("os_ph").files[0]; if (!f) return toast("Выберите фото"); const fd = new FormData();
       try { fd.append("photo", await squeeze(f), "photo.jpg"); await aapi("/ma/order/" + id + "/photo", { method: "POST", body: fd }); toast("Фото сохранено"); el.remove(); refresh(); } catch (e) { toast(errText(e)); } };

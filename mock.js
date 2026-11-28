@@ -74,7 +74,9 @@
   var A = { main: "13.2", ch: "15.5", blocks: [{ id: 1, from: day(20), to: day(34), reason: "Новогодние праздники" }] };
   var AORD = [{ id: 11, number: "№1011", title: "Фигурка коллекционная", status: "Оформлен", client: "Анна", uid: 5, username: "anna", has_photo: false },
               { id: 12, number: "№1012", title: "Плюшевая игрушка", status: "На руках у админа", client: "Игорь", uid: 6, username: "igor", has_photo: true },
-              { id: 13, number: "№1013", title: "Акриловый стенд", status: "Оформлен", client: "Игорь", uid: 6, username: "igor", has_photo: false }];
+              { id: 13, number: "№1013", title: "Акриловый стенд", status: "Оформлен", client: "Игорь", uid: 6, username: "igor", has_photo: false },
+              { id: 14, number: "#44", title: "Карты банни + МиСу карты + Мизи карты", status: "На руках у админа", client: "Анна", uid: 5, username: "anna", has_photo: true, parts_total: 3, parts_nophoto: 2,
+                parts: [{ id: 141, number: "№281", title: "Карты банни Иван и Хена", has_photo: true }, { id: 142, number: "№301", title: "МиСу карты лавли алнст", has_photo: false }, { id: 143, number: "№302", title: "Мизи лавли карты", has_photo: false }] }];
   var STATUSES = ["Предзаказ", "Мероприятие", "Оформлен", "Выкуплен", "В пути на кит.склад", "На кит.складе", "Отправлен в РФ", "Получен в РФ", "На руках у админа", "Оформлена доставка по РФ", "Отправлена по РФ", "Отложено", "Просрок хранения"];
   function adminMock(path, body) {
     var p = path.split("?")[0], m;
@@ -87,9 +89,9 @@
       var clean = price * Number(A.main), total = Math.ceil(body.channel_id ? price * Number(A.ch) : clean * 1.1);
       return { total: total, clean: Math.round(clean * 100) / 100, commission: Math.round((total - clean) * 100) / 100 };
     }
-    if (p === "/ma/orders") { var f = new URLSearchParams(path.split("?")[1] || ""); var list = AORD.filter(function (x) { return (!f.get("status") || x.status === f.get("status")) && (!f.get("user_id") || String(x.uid) === f.get("user_id")) && (!f.get("no_photo") || !x.has_photo) && (!f.get("q") || (x.number + x.title + x.client).toLowerCase().indexOf(f.get("q").toLowerCase()) >= 0); }); return { orders: list, more: false, total: list.length }; }
+    if (p === "/ma/orders") { var f = new URLSearchParams(path.split("?")[1] || ""); var list = AORD.filter(function (x) { return (!f.get("status") || x.status === f.get("status")) && (!f.get("user_id") || String(x.uid) === f.get("user_id")) && (!f.get("no_photo") || !x.has_photo || x.parts_nophoto) && (!f.get("q") || (x.number + x.title + x.client).toLowerCase().indexOf(f.get("q").toLowerCase()) >= 0); }); return { orders: list, more: false, total: list.length }; }
     if ((m = p.match(/^\/ma\/order\/(\d+)\/status$/))) { return { ok: true, old: "Оформлен", status: body.status }; }
-    if ((m = p.match(/^\/ma\/order\/(\d+)\/photo$/))) return { ok: true };
+    if ((m = p.match(/^\/ma\/order\/(\d+)\/(part\/\d+\/)?photo$/))) return { ok: true };
     if ((m = p.match(/^\/ma\/order\/(\d+)$/))) { var o = AORD.filter(function (x) { return x.id == m[1]; })[0]; return Object.assign({ items: "", comment: "", source: "Taobao", deadline: o.status === "На руках у админа" ? day(12) : null }, o); }
     if (p === "/ma/fin") return { payments: [{ id: 11, client: "Анна", channel: false, reason: "Оплата за позицию", status: "На проверке", total: 1595, paid: 0, left: 1595, positions: "№1001 Фигурка", deadline: "2026-12-05", response: "Оплатила, чек в личке", note: "" }, { id: 12, client: "Озон-карточка", channel: true, reason: "Оплата за доставку по РФ", status: "Выставлен", total: 450, paid: 0, left: 450, positions: "", deadline: null, response: "", note: "" }], more: false };
     if (/^\/ma\/fin\/\d+\//.test(p)) return { ok: true, notified: true, fully_paid: false, remaining: 100 };
