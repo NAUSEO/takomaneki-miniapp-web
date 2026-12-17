@@ -274,6 +274,7 @@
       <div class="tabs"><button class="btn" id="iadd">＋ Своя строка (без привязки к заказу)</button></div>
       <div id="icust"></div>
       <label class="muted">Срок оплаты</label><input id="id" type="date" value="${esc(meta.default_deadline)}">
+      <label class="muted">Отсрочка: макс. дней (0 — запретить)</label><input id="idf" type="number" min="0" max="60" inputmode="numeric" placeholder="${esc(String(meta.default_deferral || 7))} — по умолчанию">
       <label class="muted">Комментарий (необязательно)</label><input id="ic">
       <label class="chk"><input type="checkbox" id="in" checked> Отправить клиенту уведомление</label>
       <div class="cres" id="itot" style="margin:8px 0">Итого: 0 ₽</div>
@@ -311,8 +312,8 @@
       if (!items.length) return toast("Добавьте хотя бы одну позицию с суммой");
       if (!confirm("Выставить счёт на " + $("itot").textContent.replace("Итого: ", "") + ($("in").checked ? " и отправить клиенту уведомление?" : " без уведомления клиенту?"))) return;
       $("isave").disabled = true;
-      try { const r = await aapi("/ma/fin/issue", { method: "POST", json: { user_id: $("iu").value, reason: $("ir").value, package_id: $("ipk").value, deadline_date: $("id").value, comment: $("ic").value, items, notify: $("in").checked } });
-        toast("Счёт выставлен: " + money(r.total) + " ₽" + (r.deposit_applied ? " (списан депозит " + money(r.deposit_applied) + " ₽)" : "") + (r.notified ? ", клиент уведомлён" : "")); el.remove(); refresh(); }
+      try { const r = await aapi("/ma/fin/issue", { method: "POST", json: { user_id: $("iu").value, reason: $("ir").value, package_id: $("ipk").value, deadline_date: $("id").value, deferral_days: $("idf").value, comment: $("ic").value, items, notify: $("in").checked } });
+        toast("Счёт выставлен: " + money(r.total) + " ₽" + (r.notified ? ", клиент уведомлён" : "")); el.remove(); refresh(); }
       catch (e) { $("isave").disabled = false; toast(errText(e)); }
     };
   }

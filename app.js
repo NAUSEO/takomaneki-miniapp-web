@@ -366,7 +366,7 @@ function viewPayments() {
     const sel = new Set(d.payments.length === 1 && d.can_pay ? [d.payments[0].id] : []);
     const draw = () => {
       const total = d.payments.filter((p) => sel.has(p.id)).reduce((a, p) => a + Number(p.left), 0);
-      $("screen").innerHTML = d.payments.map((p) => `<${d.can_pay ? "button" : "div"} class="row pay ${sel.has(p.id) ? "sel" : ""}" data-id="${p.id}"><div class="l"><div class="t">${d.can_pay ? `<span class="chk-m">${sel.has(p.id) ? "✓" : ""}</span>` : ""}${esc(p.reason)}</div>
+      $("screen").innerHTML = (d.can_pay && d.deposit > 0 ? `<div class="rnote">Депозит: ${rub(d.deposit)}. При желании вы можете использовать его для погашения полной суммы или части.</div>` : "") + d.payments.map((p) => `<${d.can_pay ? "button" : "div"} class="row pay ${sel.has(p.id) ? "sel" : ""}" data-id="${p.id}"><div class="l"><div class="t">${d.can_pay ? `<span class="chk-m">${sel.has(p.id) ? "✓" : ""}</span>` : ""}${esc(p.reason)}</div>
         ${p.positions ? `<div class="m pos">${esc(p.positions)}</div>${p.positions.length > 70 ? `<span class="postog" role="button" tabindex="0" data-pos>Показать все</span>` : ""}` : ""}
         ${p.comment ? `<div class="m paynote">${esc(p.comment)}</div>` : ""}${p.notes ? `<div class="m paynote">${esc(p.notes)}</div>` : ""}<div class="m"><span class="badge ${({"Просрочен":"s-lime","Ожидает оплаты":"s-olive"})[p.status] || "s-stone"}"><span>${esc(p.status)}</span></span>${p.deadline ? ` <span class="due">до ${fmtDate(p.deadline)}</span>` : ""}</div></div><b class="amt">${rub(p.left)}</b></${d.can_pay ? "button" : "div"}>`).join("") + waiting +
         (d.can_pay ? `<div class="paybar"><div class="muted">${sel.size ? `Выбрано: ${sel.size}, к оплате ${rub(total)}` : "Нажмите на платёж, чтобы выбрать"}</div>
@@ -394,8 +394,10 @@ function paySheet(d, list, mode) {
     <div class="cres" style="margin:10px 0">${payList(list)}</div>
     <p class="muted">${mode === "partial" ? "Переведите нужную сумму (можно меньше итоговой) и напишите ниже сумму, банк и время перевода." : "Переведите сумму и напишите ниже сумму, банк и время перевода."}</p>
     <textarea id="paytxt" rows="3" maxlength="1000" placeholder="Например: 1595 ₽, Сбербанк, 14:30"></textarea>
+    ${d.deposit > 0 ? `<button class="btn" id="paydep" style="width:100%;margin-bottom:8px">Использовать депозит</button>` : ""}
     <div class="duo"><button class="btn primary" id="paysend">Отправить</button><button class="btn" id="payno">Назад</button></div>`);
   $("payno").onclick = () => el.remove();
+  if ($("paydep")) $("paydep").onclick = () => depositSheet(d, list);
   $("paysend").onclick = async () => {
     const text = $("paytxt").value.trim(); if (!text) { toast("Напишите сумму, банк и время перевода"); return; }
     $("paysend").disabled = true;
@@ -404,12 +406,37 @@ function paySheet(d, list, mode) {
   };
 }
 
+function depositSheet(d, list) {
+  const need = list.reduce((a, p) => a + Number(p.left), 0), dep = Number(d.deposit), most = Math.min(dep, need);
+  const el = sheet(`<h3>Депозит</h3>
+    <div class="cres" style="margin:10px 0"><div class="rl"><span>В депозите:</span><b>${rub(dep)}</b></div><div class="rl"><span>К оплате по выбранным</span><b>${rub(need)}</b></div></div>
+    <button class="btn primary" id="depall" style="width:100%" ${most > 0 ? "" : "disabled"}>Списать все${most > 0 ? " (" + rub(most) + ")" : ""}</button>
+    <label class="muted" style="margin-top:12px;display:block">Списать часть</label>
+    <input id="depamt" inputmode="decimal" placeholder="Сумма, ₽">
+    <div class="duo"><button class="btn" id="deppart">Списать часть</button><button class="btn" id="depno">Назад</button></div>`);
+  $("depno").onclick = () => el.remove();
+  const go = async (amount) => {
+    ["depall", "deppart"].forEach((i) => ($(i).disabled = true));
+    try { const r = await api("/api/payments/deposit", { method: "POST", headers: headers(), body: JSON.stringify({ ids: list.map((p) => p.id), amount }) });
+      document.querySelectorAll(".sheet").forEach((x) => x.remove()); toast(r.message || "Депозит списан"); viewPayments(); }
+    catch (e) { ["depall", "deppart"].forEach((i) => ($(i).disabled = false)); toast(e.message || "Не получилось списать"); }
+  };
+  $("depall").onclick = () => go("all");
+  $("deppart").onclick = () => {
+    const v = parseFloat(String($("depamt").value).replace(",", ".").replace(/\s/g, ""));
+    if (!(v > 0)) return toast("Введите сумму");
+    if (v > dep) return toast("В депозите только " + rub(dep));
+    if (v > need) return toast("Это больше суммы к оплате: " + rub(need));
+    go(v);
+  };
+}
+
 function payDeferSheet(d, list) {
   const ok = list.filter((p) => p.can_defer), used = list.filter((p) => !p.can_defer);
-  const usedTxt = used.length ? `<p class="muted">По платежам ${used.map((p) => esc(p.reason)).join(", ")} отсрочка уже была — без изменений.</p>` : "";
-  if (!ok.length) { sheet(`<h3>Отсрочка</h3><p class="muted">Отсрочка уже была использована по выбранным платежам. При необходимости обратитесь к администратору.</p><div class="duo"><button class="btn" onclick="this.closest('.sheet').remove()">Понятно</button></div>`); return; }
-  const el = sheet(`<h3>Отсрочка на ${d.deferral_days} дней</h3><div class="cres" style="margin:10px 0">${payList(ok)}</div>${usedTxt}
-    <p class="muted">Отсрочка выдаётся один раз на платёж. Срок считается от текущего дедлайна (если он прошёл — от сегодня).</p>
+  const usedTxt = used.length ? `<p class="muted">По платежам ${used.map((p) => esc(p.reason)).join(", ")} отсрочка недоступна: она уже была или не предусмотрена для этого счёта.</p>` : "";
+  if (!ok.length) { sheet(`<h3>Отсрочка</h3><p class="muted">Отсрочка по выбранным платежам недоступна: она уже была использована или не предусмотрена для этого счёта. При необходимости обратитесь к администратору.</p><div class="duo"><button class="btn" onclick="this.closest('.sheet').remove()">Понятно</button></div>`); return; }
+  const el = sheet(`<h3>Отсрочка</h3><div class="cres" style="margin:10px 0">${ok.map((p, i) => `<div class="rl"><span>${i + 1}. ${esc(p.reason)}${p.positions ? " — " + esc(p.positions) : ""}<br><b>Отсрочка на ${p.defer_days} ${plural(p.defer_days, "день", "дня", "дней")}</b></span><b>${rub(p.left)}</b></div>`).join("")}</div>${usedTxt}
+    <p class="muted">Отсрочка выдаётся один раз на каждый платёж, на срок, указанный выше. Он считается от текущего дедлайна (если дедлайн прошёл — от сегодня).</p>
     <div class="duo"><button class="btn primary" id="defyes">Подтвердить</button><button class="btn" id="defno">Назад</button></div>`);
   $("defno").onclick = () => el.remove();
   $("defyes").onclick = async () => {
